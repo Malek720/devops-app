@@ -190,3 +190,9 @@ vagrant halt
 ## Author
 
 Malek Ben Sassi
+
+## Documentation
+
+![Architecture](docs/architecture.svg)
+
+- [Demo script](docs/DEMO.md): 12-minute live walkthrough of the pipeline
