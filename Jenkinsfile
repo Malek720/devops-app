@@ -74,9 +74,9 @@ pipeline {
           sed -i "s|YOUR_DOCKERHUB_USER|$DOCKERHUB_USER|g; s|IMAGE_TAG|$TAG|g" k8s/*.yaml
           kubectl apply -f k8s/namespace.yaml
           kubectl apply -f k8s/
-          kubectl -n devops rollout status deployment/mysql    --timeout=180s
-          kubectl -n devops rollout status deployment/backend  --timeout=300s
-          kubectl -n devops rollout status deployment/frontend --timeout=180s
+          kubectl -n devops rollout status deployment/mysql    --timeout=600s
+          kubectl -n devops rollout status deployment/backend  --timeout=600s
+          kubectl -n devops rollout status deployment/frontend --timeout=300s
         '''
       }
     }
