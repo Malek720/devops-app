@@ -471,6 +471,29 @@ class Traffic(QObject):
 
 # ----------------------------------------------------------------------------- UI pieces
 
+class _UiCall(QObject):
+    """Emitting from any thread runs the function on the UI thread (queued signal)."""
+    call = Signal(object)
+
+    def __init__(self):
+        super().__init__()
+        self.call.connect(lambda fn: fn())
+
+
+_ui = None
+
+
+def on_ui(fn):
+    """Run fn on the UI thread. Safe to call from background threads."""
+    _ui.call.emit(fn)
+
+
+def init_ui_calls():
+    global _ui
+    if _ui is None:
+        _ui = _UiCall()
+
+
 def repolish(w):
     w.style().unpolish(w)
     w.style().polish(w)
@@ -622,6 +645,7 @@ def scroll(widget):
 class MainWindow(QMainWindow):
     def __init__(self, cfg, preview=False):
         super().__init__()
+        init_ui_calls()
         self.cfg = cfg
         self.preview = preview
         self.shell = Shell(cfg)
@@ -1425,7 +1449,7 @@ class MainWindow(QMainWindow):
         self.run("Test API", [{"label": "POST then GET /api/items", "py": work}])
 
     def _set_api_result(self, ok, text):
-        QTimer.singleShot(0, lambda: self.api_panel.result.setText(("✓ " if ok else "✗ ") + text))
+        on_ui(lambda: self.api_panel.result.setText(("✓ " if ok else "✗ ") + text))
 
     def list_items(self):
         def work(log, cancelled):

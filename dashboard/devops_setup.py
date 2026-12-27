@@ -166,7 +166,13 @@ def run_checks():
     except Exception:
         out.append(("warn", "Disk space", "Could not check"))
 
-    code, _ = dd.http("https://github.com", "HEAD", timeout=8, opener=dd.INTERNET)
+    import concurrent.futures as cf
+    ex = cf.ThreadPoolExecutor(max_workers=1)
+    try:   # bounded even when DNS hangs (urllib's timeout doesn't cover name lookups)
+        code, _ = ex.submit(dd.http, "https://github.com", "HEAD", timeout=8, opener=dd.INTERNET).result(timeout=10)
+    except Exception:
+        code = 0
+    ex.shutdown(wait=False)
     out.append(("ok" if code and code < 500 else "bad", "Internet", "Connected" if code and code < 500 else "No connection to github.com"))
     if shutil.which("pkexec") or shutil.which("sudo"):
         out.append(("ok", "Administrator access", "You'll be asked for your password once, to install system packages"))
@@ -813,6 +819,7 @@ class StepRow(QFrame):
 class SetupWindow(QMainWindow):
     def __init__(self, preview=None):
         super().__init__()
+        dd.init_ui_calls()
         self.preview = preview
         self.state = State()
         self.inst = Installer(self.state)
@@ -1120,7 +1127,7 @@ class SetupWindow(QMainWindow):
 
         def work():
             res = run_checks()
-            QTimer.singleShot(0, lambda: self._show_checks(res))
+            dd.on_ui(lambda: self._show_checks(res))
         threading.Thread(target=work, daemon=True).start()
 
     def _show_checks(self, res):
@@ -1173,7 +1180,7 @@ class SetupWindow(QMainWindow):
             rcode, _ = dd.http(repo, timeout=15, opener=dd.INTERNET)
             if rcode != 200:
                 msgs.append(f"The repository {repo} is not reachable (HTTP {rcode or 'no answer'}). It must be public.")
-            QTimer.singleShot(0, lambda: self._accounts_checked(msgs, user, token, repo, ip))
+            dd.on_ui(lambda: self._accounts_checked(msgs, user, token, repo, ip))
         threading.Thread(target=work, daemon=True).start()
 
     def _accounts_checked(self, msgs, user, token, repo, ip):
