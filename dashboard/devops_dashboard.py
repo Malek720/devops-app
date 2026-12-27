@@ -61,10 +61,14 @@ FORWARDS = [  # namespace, service, local:remote, log name
 ]
 PF_PATTERN = "kubectl[ ].*port-forward"   # the [ ] stops pgrep from matching its own shell
 
-FORWARDS_START = "pkill -f '{p}' || true\n".format(p=PF_PATTERN) + "".join(
-    f"setsid nohup kubectl -n {ns} port-forward --address 0.0.0.0 {svc} {ports} "
+# The command is assembled from $K and $PF so this script's own command line never matches
+# the pattern: otherwise pkill would kill the shell running it (ssh then exits with 255).
+FORWARDS_START = "K=kubectl; PF=port-forward\npkill -f '{p}' || true\nsleep 0.5\n".format(p=PF_PATTERN) + "".join(
+    f"setsid nohup $K -n {ns} $PF --address 0.0.0.0 {svc} {ports} "
     f"> /tmp/pf-{name}.log 2>&1 < /dev/null &\n" for ns, svc, ports, name in FORWARDS
-) + "sleep 2\npgrep -fa '{p}' | sed 's/^[0-9]* //' || echo 'No port-forward running'\n".format(p=PF_PATTERN)
+) + ("sleep 2\nN=$(pgrep -fc '{p}' || true)\necho \"$N of {n} port-forwards running\"\n"
+     "for f in /tmp/pf-*.log; do grep -h -m1 -i error \"$f\" 2>/dev/null; done\n"
+     "[ \"$N\" -ge {n} ]\n").format(p=PF_PATTERN, n=len(FORWARDS))
 FORWARDS_STOP = f"pkill -f '{PF_PATTERN}' && echo 'Port-forwards stopped' || echo 'No port-forward was running'"
 
 STATUS_SCRIPT = r"""
@@ -311,6 +315,8 @@ class JobRunner(QObject):
                     self.line.emit("  " + text)
             rc = self._proc.wait()
             self._proc = None
+            if rc == 255 and "vm" in step:
+                self.line.emit("  The SSH connection to the VM closed unexpectedly (exit code 255).")
             if rc != 0 and not step.get("allow_fail"):
                 self.line.emit(f"  ✗ failed (exit code {rc})")
                 ok = False
