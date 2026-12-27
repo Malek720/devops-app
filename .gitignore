@@ -5,3 +5,4 @@ frontend/.angular/
 .idea/
 .vscode/
 *.log
+infra/local.yml

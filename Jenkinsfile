@@ -2,10 +2,12 @@ pipeline {
   agent any
 
   environment {
-    DOCKERHUB_USER = 'malek321'
+    // Each Jenkins pushes to its own Docker Hub account: DevOps Setup sets DOCKERHUB_USER
+    // as a global Jenkins variable. Without it, the original account is used.
+    DOCKERHUB_NS   = "${env.DOCKERHUB_USER ?: 'malek321'}"
     TAG            = "${env.BUILD_NUMBER}"
-    BACKEND_IMAGE  = "${DOCKERHUB_USER}/devops-backend"
-    FRONTEND_IMAGE = "${DOCKERHUB_USER}/devops-frontend"
+    BACKEND_IMAGE  = "${DOCKERHUB_NS}/devops-backend"
+    FRONTEND_IMAGE = "${DOCKERHUB_NS}/devops-frontend"
   }
 
   // GitHub can't reach the VM's private IP, so Jenkins checks for new commits every ~2 minutes
@@ -71,7 +73,7 @@ pipeline {
     stage('Deploy to Kubernetes (Minikube)') {
       steps {
         sh '''
-          sed -i "s|YOUR_DOCKERHUB_USER|$DOCKERHUB_USER|g; s|IMAGE_TAG|$TAG|g" k8s/*.yaml
+          sed -i "s|YOUR_DOCKERHUB_USER|$DOCKERHUB_NS|g; s|IMAGE_TAG|$TAG|g" k8s/*.yaml
           kubectl apply -f k8s/namespace.yaml
           kubectl apply -f k8s/
           kubectl -n devops rollout status deployment/mysql    --timeout=600s

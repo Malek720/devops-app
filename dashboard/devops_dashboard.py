@@ -118,16 +118,17 @@ class Config(dict):
         os.chmod(self.path, 0o600)
 
 
-_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # VM addresses: never via a proxy
+INTERNET = urllib.request.build_opener()                                 # internet: respects system proxies
 
 
-def http(url, method="GET", data=None, headers=None, timeout=3, auth=None):
+def http(url, method="GET", data=None, headers=None, timeout=3, auth=None, opener=None):
     req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
     if auth:
         token = base64.b64encode(f"{auth[0]}:{auth[1]}".encode()).decode()
         req.add_header("Authorization", "Basic " + token)
     try:
-        with _opener.open(req, timeout=timeout) as r:
+        with (opener or _opener).open(req, timeout=timeout) as r:
             return r.status, r.read(262144).decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         try:
@@ -157,6 +158,23 @@ def ago(ts):
     return f"{s // 86400} d ago"
 
 
+def needs_sg(group="libvirt"):
+    """True when the user was added to `group` but this login session doesn't have it yet."""
+    try:
+        import grp
+        import pwd
+        g = grp.getgrnam(group)
+        if g.gr_gid in os.getgroups():
+            return False
+        return pwd.getpwuid(os.getuid()).pw_name in g.gr_mem and bool(shutil.which("sg"))
+    except Exception:
+        return False
+
+
+def vagrant_argv(args):
+    return ["sg", "libvirt", "-c", shlex.join(args)] if needs_sg() else list(args)
+
+
 class Shell:
     """Runs commands on the host and inside the Vagrant VM (over a reused SSH connection)."""
 
@@ -182,7 +200,7 @@ class Shell:
             if not shutil.which("vagrant") or not shutil.which("ssh") or not os.path.isdir(self.infra()):
                 return None
             try:
-                out = subprocess.run(["vagrant", "ssh-config"], cwd=self.infra(), capture_output=True,
+                out = subprocess.run(vagrant_argv(["vagrant", "ssh-config"]), cwd=self.infra(), capture_output=True,
                                      text=True, timeout=40, env=HOST_ENV).stdout
             except Exception:
                 return None
@@ -210,7 +228,7 @@ class Shell:
         base = self.ssh_base()
         if base:
             return base + [wrapped], None
-        return ["vagrant", "ssh", "-c", wrapped], self.infra()
+        return vagrant_argv(["vagrant", "ssh", "-c", wrapped]), self.infra()
 
     def run_vm(self, script, timeout=30):
         args, cwd = self.vm_args(script)
@@ -228,7 +246,7 @@ class Shell:
         if not os.path.isdir(self.infra()):
             return "no-infra"
         try:
-            out = subprocess.run(["vagrant", "status", "--machine-readable"], cwd=self.infra(),
+            out = subprocess.run(vagrant_argv(["vagrant", "status", "--machine-readable"]), cwd=self.infra(),
                                  capture_output=True, text=True, timeout=40, env=HOST_ENV).stdout
         except Exception:
             return "unknown"
@@ -756,6 +774,7 @@ class MainWindow(QMainWindow):
         c.add("Targets", lambda: self.open(f"http://{ip}:9090/targets"))
         c.add("Open", lambda: self.open(f"http://{ip}:9090"))
         c = self.cards["grafana"] = Card("Grafana", f"Dashboards · {ip}:3000")
+        c.add("JVM", lambda: self.open(f"http://{ip}:3000/d/jvm-micrometer"))
         c.add("Open", lambda: self.open(f"http://{ip}:3000/dashboards"))
         c = self.cards["forwards"] = Card("Port-forwards", "App 8081 · Grafana 3000 · Prometheus 9090")
         c.add("Start", self.start_forwards)
@@ -1308,7 +1327,7 @@ class MainWindow(QMainWindow):
                 "then echo 'Minikube is already running'; else minikube start " + self.cfg["minikube_args"] + "; fi")
 
     def _vagrant_up(self):
-        return {"label": "vagrant up", "host": ["vagrant", "up", "--provider=libvirt"], "cwd": self.shell.infra()}
+        return {"label": "vagrant up", "host": vagrant_argv(["vagrant", "up", "--provider=libvirt"]), "cwd": self.shell.infra()}
 
     def start_vm(self):
         self.run("Start VM", [self._vagrant_up(), {"label": "Wait for SSH", "py": self._wait_vm}])
@@ -1320,7 +1339,7 @@ class MainWindow(QMainWindow):
         self.shell.reset()
         self.run("Stop VM", [
             {"label": "Stop Minikube", "vm": "minikube stop || true", "allow_fail": True},
-            {"label": "vagrant halt", "host": ["vagrant", "halt"], "cwd": self.shell.infra()},
+            {"label": "vagrant halt", "host": vagrant_argv(["vagrant", "halt"]), "cwd": self.shell.infra()},
         ])
 
     def start_minikube(self):
@@ -1369,7 +1388,7 @@ class MainWindow(QMainWindow):
         self.run("Stop everything", [
             {"label": "Stop port-forwards", "vm": FORWARDS_STOP, "allow_fail": True},
             {"label": "Stop Minikube", "vm": "minikube stop", "allow_fail": True},
-            {"label": "vagrant halt", "host": ["vagrant", "halt"], "cwd": self.shell.infra()},
+            {"label": "vagrant halt", "host": vagrant_argv(["vagrant", "halt"]), "cwd": self.shell.infra()},
         ])
 
     # ---------------------------------------------------------------- demo actions

@@ -39,11 +39,32 @@ Jenkins needs an API token for the build strip and the **Run build** button:
 1. In Jenkins, click your name (top right) → **Security** → **API Token** → **Add new token** → **Generate**, and copy it.
 2. In the dashboard, open **Settings**, fill in **Jenkins user** and **Jenkins API token**, and click **Save**.
 
+## DevOps Setup (for new group members on Ubuntu)
+
+`DevOps_Setup-1.0.0-x86_64.AppImage` installs and configures the whole project on a fresh Ubuntu machine, then installs this dashboard, already connected to everything.
+
+```bash
+chmod +x DevOps_Setup-1.0.0-x86_64.AppImage
+./DevOps_Setup-1.0.0-x86_64.AppImage
+```
+
+1. **Check your computer**: virtualization, memory, disk space, internet.
+2. **Accounts**: the only input. A Docker Hub username and access token (Read & Write), plus the GitHub repository (the group repo by default, or your fork).
+3. **Install**: runs unattended for about 45–60 minutes. Ubuntu asks for your password once, at the start.
+4. **Finish**: shows the generated logins and opens the dashboard.
+
+What it does, in order: installs KVM, libvirt and Vagrant (HashiCorp's repository) and the `vagrant-libvirt` plugin → clones the repo and sizes the VM to your RAM (`infra/local.yml`) → `vagrant up` → starts Minikube and gives Jenkins cluster access → starts SonarQube, sets a generated admin password, allows the webhook, creates the webhook and an analysis token → installs the Jenkins plugins and configures Jenkins as code (admin user, Docker Hub and SonarQube credentials, SonarQube server, `DOCKERHUB_USER`, the `devops-app` pipeline job) → installs Prometheus + Grafana → opens the port-forwards → creates a Jenkins API token for the dashboard → runs the first pipeline and waits for it → imports the JVM dashboard in Grafana (all backend pods) → installs `~/Applications/DevOps-Suite.AppImage` with **DevOps Dashboard** and **DevOps Setup** in the app menu.
+
+If a step fails, fix the cause and press **Retry**: finished steps are skipped. Generated passwords and tokens are saved in `~/.config/devops-dashboard/credentials.json` (mode 600) and shown on the last page.
+
+Build it with `./build-appimage.sh setup`.
+
 ## Build the AppImage yourself
 
 ```bash
 pip install uv            # provides a portable Python
 ./build-appimage.sh       # creates DevOps_Dashboard-1.0.0-x86_64.AppImage
+./build-appimage.sh setup # creates DevOps_Setup-1.0.0-x86_64.AppImage
 ```
 
 The script bundles Python 3.12 and PySide6 6.7 (Qt), removes unused Qt modules, and packs the result with `appimagetool`. `vendor/libxcb-cursor.so.0` is a fallback used only on systems that don't have that library.

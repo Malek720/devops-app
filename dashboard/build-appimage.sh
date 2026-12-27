@@ -4,11 +4,18 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Usage: ./build-appimage.sh            -> DevOps Dashboard
+#        ./build-appimage.sh setup      -> DevOps Setup (installer + dashboard in one file)
+KIND="${1:-dashboard}"
 VERSION=1.0.0
 PYSIDE=6.7.3                      # manylinux_2_28 wheels: runs on glibc 2.28+ (most distros since 2019)
 BUILD=build
-APPDIR="$BUILD/DevOpsDashboard.AppDir"
-OUT="DevOps_Dashboard-${VERSION}-x86_64.AppImage"
+if [ "$KIND" = setup ]; then
+  NAME="DevOps Setup"; ID=devops-setup; MAIN=devops_setup.py; OUT="DevOps_Setup-${VERSION}-x86_64.AppImage"
+else
+  NAME="DevOps Dashboard"; ID=devops-dashboard; MAIN=devops_dashboard.py; OUT="DevOps_Dashboard-${VERSION}-x86_64.AppImage"
+fi
+APPDIR="$BUILD/$ID.AppDir"
 
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/app" "$APPDIR/usr/lib" "$BUILD"
@@ -49,19 +56,19 @@ echo "==> Fallback libxcb-cursor (needed by Qt on X11, missing on some distros)"
 if [ -f vendor/libxcb-cursor.so.0 ]; then cp vendor/libxcb-cursor.so.0 "$APPDIR/usr/lib/"; fi
 
 echo "==> App files"
-cp devops_dashboard.py devops-dashboard.png "$APPDIR/usr/app/"
-cp devops-dashboard.png "$APPDIR/devops-dashboard.png"
+cp devops_dashboard.py devops_setup.py devops-dashboard.png "$APPDIR/usr/app/"
+cp devops-dashboard.png "$APPDIR/$ID.png"
 cp devops-dashboard.png "$APPDIR/.DirIcon"
-cat > "$APPDIR/devops-dashboard.desktop" <<'EOF'
+cat > "$APPDIR/$ID.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=DevOps Dashboard
-Comment=Control panel for the DevOps CI/CD project
-Exec=devops-dashboard
-Icon=devops-dashboard
+Name=$NAME
+Comment=DevOps CI/CD project
+Exec=$ID
+Icon=$ID
 Categories=Development;
 Terminal=false
-StartupWMClass=devops-dashboard
+StartupWMClass=$ID
 EOF
 cat > "$APPDIR/AppRun" <<'EOF'
 #!/bin/sh
@@ -75,8 +82,9 @@ fi
 export PYTHONNOUSERSITE=1
 unset PYTHONHOME PYTHONPATH
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -z "${QT_QPA_PLATFORM:-}" ]; then export QT_QPA_PLATFORM="wayland;xcb"; fi
-exec "$HERE/usr/python/bin/python3.12" -s "$HERE/usr/app/devops_dashboard.py" "$@"
+exec "$HERE/usr/python/bin/python3.12" -s "$HERE/usr/app/__MAIN__" "$@"
 EOF
+sed -i "s/__MAIN__/$MAIN/" "$APPDIR/AppRun"
 chmod +x "$APPDIR/AppRun"
 
 echo "==> appimagetool"

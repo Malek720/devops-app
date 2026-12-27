@@ -1,18 +1,26 @@
+# VM sizes can be changed per computer in infra/local.yml (not committed), for example:
+#   memory: 8192
+#   cpus: 4
+# DevOps Setup writes that file automatically to fit the computer it runs on.
+require "yaml"
+local_file = File.join(__dir__, "local.yml")
+local = File.exist?(local_file) ? (YAML.load_file(local_file) || {}) : {}
+
 Vagrant.configure("2") do |config|
-    config.vm.box      = "alvistack/ubuntu-24.04"
-    config.vm.hostname = "devops"
-    config.vm.network "private_network", ip: "192.168.56.10"
+  config.vm.box      = "alvistack/ubuntu-24.04"
+  config.vm.hostname = "devops"
+  config.vm.network "private_network", ip: local.fetch("ip", "192.168.56.10")
 
-    # libvirt would otherwise try NFS for /vagrant; we don't need it
-    config.vm.synced_folder ".", "/vagrant", disabled: true
+  # libvirt would otherwise try NFS for /vagrant; we don't need it
+  config.vm.synced_folder ".", "/vagrant", disabled: true
 
-    config.vm.provider :libvirt do |lv|
-        lv.qemu_use_session     = false
-        lv.memory               = 10240   # MB
-        lv.cpus                 = 4
-        lv.cpu_mode             = "host-passthrough"
-        lv.machine_virtual_size = 80      # GB
-    end
+  config.vm.provider :libvirt do |lv|
+    lv.qemu_use_session     = false   # private networks need qemu:///system
+    lv.memory               = local.fetch("memory", 10240)
+    lv.cpus                 = local.fetch("cpus", 6)
+    lv.cpu_mode             = "host-passthrough"
+    lv.machine_virtual_size = local.fetch("disk", 80)
+  end
 
-    config.vm.provision "shell", path: "provision.sh"
+  config.vm.provision "shell", path: "provision.sh"
 end
