@@ -196,3 +196,4 @@ Malek Ben Sassi
 ![Architecture](docs/architecture.svg)
 
 - [Demo script](docs/DEMO.md): 12-minute live walkthrough of the pipeline
+- [Technical documentation (PDF)](docs/DevOps-Project-Documentation.pdf): architecture, code and operation of the whole project
