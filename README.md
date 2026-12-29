@@ -189,7 +189,7 @@ vagrant halt
 
 ## Author
 
-Malek Ben Sassi
+Malek Ben Sassi + Amin Ben Hassin
 
 ## Documentation
 
